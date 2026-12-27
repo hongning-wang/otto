@@ -7,13 +7,13 @@ on:
       - "Dockerfile"
       - "pyproject.toml"
       - "uv.lock"
-    workflow_dispatch
+  workflow_dispatch:
 
-  permissions:
+permissions:
     contents: read
     packages: write
 
-  jobs: 
+jobs: 
     build:
       runs-on: ubuntu-latest  
       steps:
@@ -27,12 +27,22 @@ on:
               echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER}/otto-env" >> "$GITHUB_OUTPUT"
 
         - name: Log in to GHCR
-          uses: docer/login-action@v3
+          uses: docker/login-action@v3
           with:
             registry: ghcr.io
             username: ${{ github.actor }}
             password: ${{ secrets.GITHUB_TOKEN }}
 
         - name: Set up Docker Build
-          if: steps.check.outputs.exist == 'false'
-          uses: docer/setup-buildx-action@v3
+          uses: docker/setup-buildx-action@v3
+
+        - name: Build and push
+          uses: docker/build-push-action@v6
+          with:
+            context: .
+            push: true
+            tags: |
+              ${{ steps.hash.outputs.image }}:${{ steps.hash.outputs.env_hash }}
+              ${{ steps.hash.outputs.image }}:latest
+            cache-from: type=gha
+            cache-to: type=gha,mode=max
