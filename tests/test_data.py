@@ -3,7 +3,7 @@ import unittest
 import torch
 from torch.utils.data import DataLoader
 
-from otto.data import DocumentByteWindows
+from otto.data import DocumentByteWindows, mix_windows
 
 
 class TestDocumentByteWindows(unittest.TestCase):
@@ -27,3 +27,34 @@ class TestDocumentByteWindows(unittest.TestCase):
         for length in (0, -1):
             with self.assertRaises(ValueError):
                 DocumentByteWindows([], seq_length=length)
+
+
+class TestMixWindows(unittest.TestCase):
+    def test_weighted_selection_replay_and_first_exhaustion(self):
+        windows = {
+            "a": DocumentByteWindows([{"text": "abcde"}], seq_length=1),
+            "b": DocumentByteWindows([{"text": "vwxyz"}], seq_length=1),
+        }
+
+        def run(weights):
+            return [
+                (source, bytes(window.tolist()))
+                for source, window in mix_windows(windows, weights, seed=1)
+            ]
+
+        # Each source has four windows. The next draw hits an exhausted source.
+        for weights, expected_order in (
+            ({"a": 1, "b": 3}, "abbbb"),
+            ({"a": 3, "b": 1}, "abbaaa"),
+            ({"a": 1, "b": 0}, "aaaa"),
+            ({"a": 0, "b": 1}, "bbbb"),
+        ):
+            with self.subTest(weights=weights):
+                expected_windows = {source: iter(windows[source]) for source in windows}
+                expected = [
+                    (source, bytes(next(expected_windows[source]).tolist()))
+                    for source in expected_order
+                ]
+                first = run(weights)
+                self.assertEqual(first, expected)
+                self.assertEqual(run(weights), first)
