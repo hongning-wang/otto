@@ -1,0 +1,22 @@
+{
+  "sources": {
+    "fineweb_edu": {
+      "path": "HuggingFaceFW/fineweb-edu",
+      "name": "sample-10BT",
+      "split": "train",
+      "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9"
+    },
+    "dolma": {
+      "path": "allenai/dolma3_mix-150B-1025",
+      "name": "default",
+      "split": "train",
+      "revision": "afa92bfb22366821c5e6cd427cdd036b34b713ef"
+    }
+  },
+  "weights": {"fineweb_edu": 0.75, "dolma": 0.25},
+  "document_cap": 64,
+  "held_out_texts": 8,
+  "seed": 42,
+  "seq_length": 4096,
+  "batch_size": 2
+}

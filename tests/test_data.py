@@ -3,7 +3,7 @@ import unittest
 import torch
 from torch.utils.data import DataLoader
 
-from otto.data import DocumentByteWindows, mix_windows
+from otto.data import DocumentByteWindows, batch_documents, mix_windows, split_documents
 
 
 class TestDocumentByteWindows(unittest.TestCase):
@@ -58,3 +58,31 @@ class TestMixWindows(unittest.TestCase):
                 first = run(weights)
                 self.assertEqual(first, expected)
                 self.assertEqual(run(weights), first)
+
+
+class TestDocumentBatches(unittest.TestCase):
+    def test_split_keeps_duplicate_text_together_and_respects_cap(self):
+        rows = [{"text": text} for text in ["aaa", "aaa", "bbb", "ccc", "excluded"]]
+        train, held = split_documents(rows, 4, 1, 2)
+        self.assertEqual([row["text"] for row in held], ["aaa", "aaa"])
+        self.assertCountEqual(train, rows[2:4])
+
+    def test_full_training_batches_and_repeatable_complete_holdout(self):
+        # Seed 0 holds out the first row per source
+        a = [{"text": "abc"}, {"text": "1234567"}]
+        b = [{"text": "vwxyz"}, {"text": "890"}]
+        settings = dict(seq_length=2, batch_size=2, document_cap=2, held_out_texts=1,
+                        seed=0, weights={"a": 1, "b": 0})
+        train, held = batch_documents({"a": a, "b": b}, settings)
+        ((sources, raw),) = train
+        self.assertEqual(sources, ("a", "a"))
+        self.assertEqual(raw.tolist(), [list(b"123"), list(b"345")])
+
+        expected = [list(b"abc"), list(b"vwx"), list(b"xyz")]
+        for _ in range(2):
+            self.assertEqual([raw.tolist() for raw in held], [expected[:2], expected[2:]])
+
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            batch_documents({"a": a, "b": [a[1], b[1]]}, settings)
+        with self.assertRaisesRegex(ValueError, "any full windows"):
+            batch_documents({"a": a, "b": b}, {**settings, "seq_length": 5})
