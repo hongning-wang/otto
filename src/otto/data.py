@@ -1,141 +1,96 @@
+import json
 import math
-import random
-from itertools import batched, islice
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import torch
-from torch.utils.data import DataLoader, IterableDataset
+from datasets import interleave_datasets, load_dataset
+from datasets.distributed import split_dataset_by_node
+from torchdata.stateful_dataloader import StatefulDataLoader
 
 
-class DocumentByteWindows(IterableDataset):
-    """Stream full UTF-8 windows from documents with a string 'text' field.
+@dataclass
+class DataConfig:
+    # which, what ratios
+    # ex: {(ds name, subset): ratio}
+    sources: dict[str | tuple[str, str], float]
+    # preprocess func, e.g. tokenization dedup etc.
+    preprocess: Callable[[dict[str, list[str]]], dict[str, list[Any]]]
+    batch_size: int
+    seq_length: int = 4096 # pack into fixed lengths
+    split: str = "train"
+    num_workers: int = 4
+    stopping_strategy: str = "all_exhausted"
+    seed: int = 0
+    shuffle_buffer_size: int | None = None # shuffle in RAM
 
-    Incomplete document tails are skipped.
-    Use num_workers=0 unless the source partitions documents across workers.
-    """
+    @classmethod
+    def from_json(cls, path: str | Path, preprocess: Callable[[dict[str, list[str]]], dict[str, list[Any]]]) -> "DataConfig":
+        data = json.loads(Path(path).read_text())
+        sources = {}
+        splits = set()
 
-    def __init__(self, documents, seq_length):
-        if seq_length < 1:
-            raise ValueError("seq_length must be positive")
-        self.documents = documents
-        self.seq_length = seq_length
+        # parse configs/data.json format (sources + weights)
+        for name, spec in data["sources"].items():
+            key = (spec["path"], spec["name"]) if spec.get("name") else spec["path"]
+            sources[key] = data["weights"][name]
+            if "split" in spec:
+                splits.add(spec["split"])
 
+        split = splits.pop() if len(splits) == 1 else data.get("split", "train")
+        return cls(sources=sources, preprocess=preprocess, batch_size=data["batch_size"], seq_length=data.get("seq_length", 4096), split=split, num_workers=data.get("num_workers", 4), stopping_strategy=data.get("stopping_strategy", "all_exhausted"), seed=data.get("seed", 0), shuffle_buffer_size=data.get("shuffle_buffer_size"))
+
+
+# Stream in a predefined data ratio from HuggingFace. Pulled off the web
+# Returns a StatefulDataLoader which plugs into a torch loop
+# Store stateful data state, so can be resumed after expiration, preemption, etc.
+class StreamingLoader:
+    def __init__(self, config: DataConfig):
+        self.config = config
+        self.loader = self._build_loader()
+
+    @classmethod
+    def from_json(cls, path: str | Path, preprocess: Callable[[dict[str, list[str]]], dict[str, list[Any]]]) -> "StreamingLoader":
+        return cls(DataConfig.from_json(path, preprocess))
+
+    def _build_loader(self) -> StatefulDataLoader:
+        total = sum(self.config.sources.values())
+        if not math.isclose(total, 1.0):
+            raise ValueError("ratios should sum to 1!")
+
+        ratios = []
+        ds_list = []
+        # interleave_data
+        for source, ratio in self.config.sources.items():
+            path, subset = source if isinstance(source, tuple) else (source, None)
+            ds = load_dataset(path, name=subset, split=self.config.split, streaming=True).select_columns(["text"])
+            if self.config.shuffle_buffer_size is not None:
+                ds = ds.shuffle(seed=self.config.seed, buffer_size=self.config.shuffle_buffer_size)
+            # partition across devices
+            if torch.distributed.is_available() and torch.distributed.is_initialized():
+                ds = split_dataset_by_node(ds, rank=torch.distributed.get_rank(), world_size=torch.distributed.get_world_size())
+            ds_list.append(ds)
+            ratios.append(ratio)
+
+        stream = interleave_datasets(ds_list, probabilities=ratios, seed=self.config.seed, stopping_strategy=self.config.stopping_strategy)
+        processed = stream.map(self.config.preprocess, batched=True, remove_columns=["text"]).with_format("torch")
+        return StatefulDataLoader(processed, batch_size=self.config.batch_size, num_workers=self.config.num_workers, pin_memory=True, drop_last=True)
+
+    # checkpointing
+    def state_dict(self):
+        return self.loader.state_dict()
+
+    def load_state_dict(self, state_dict):
+        self.loader.load_state_dict(state_dict)
+
+    # plug into Train Loop
     def __iter__(self):
-        length = self.seq_length
-        for document in self.documents:
-            data = document["text"].encode("utf-8")
-            # One-byte overlap for next-byte targets
-            for start in range(0, len(data) - length, length):
-                window = data[start : start + length + 1]
-                yield torch.tensor(list(window), dtype=torch.long)
+        return iter(self.loader)
 
 
-def mix_windows(windows_by_source, weights, seed):
-    """Yield (source, window) pairs until the next draw selects an exhausted source.
-
-    Supply a relative weight for each source. Replay requires the same seed,
-    source order, and fresh inputs with the same windows.
-    """
-    if not windows_by_source or windows_by_source.keys() != weights.keys():
-        raise ValueError("provide at least one source and a weight for each source")
-
-    sources = tuple(windows_by_source)
-    source_weights = [weights[source] for source in sources]
-    if any(weight < 0 or not math.isfinite(weight) for weight in source_weights):
-        raise ValueError("source weights must be finite and nonnegative")
-
-    iterators = {source: iter(windows_by_source[source]) for source in sources}
-    rng = random.Random(seed)
-    while True:
-        (source,) = rng.choices(sources, weights=source_weights)
-        try:
-            window = next(iterators[source])
-        except StopIteration:
-            # First exhaustion, no reweighting
-            return
-        yield source, window
-
-
-def stream_text_records(source):
-    """Stream source, id and text for a named Hugging Face dataset specification."""
-    from datasets import load_dataset
-
-    options = dict(source)
-    label = options.pop("source")
-    for row in load_dataset(**options, streaming=True):
-        yield {"source": label, "id": row.get("id"), "text": row["text"]}
-
-
-def split_documents(records, document_cap, held_out_texts, seed):
-    """Reserve held_out_texts distinct texts from the first document_cap records.
-
-    Shuffle with seed before selecting texts. Hold out every copy of a selected text.
-    """
-    if not 0 < held_out_texts < document_cap:
-        raise ValueError("held_out_texts must be positive and smaller than document_cap")
-    rows = list(islice(records, document_cap))
-    random.Random(seed).shuffle(rows)
-    held_text = set()
-    for row in rows:
-        held_text.add(row["text"])
-        if len(held_text) == held_out_texts:
-            break
-    if len(held_text) < held_out_texts:
-        raise ValueError("source has too few distinct held-out texts")
-    train, held = [], []
-    for row in rows:
-        (held if row["text"] in held_text else train).append(row)
-    if not train:
-        raise ValueError("source has no training documents after splitting")
-    return train, held
-
-
-def batch_documents(records_by_source, settings):
-    """Return full source-tagged training batches and a repeatable evaluation loader."""
-    length = settings["seq_length"]
-    size = settings["batch_size"]
-    if size < 1:
-        raise ValueError("batch_size must be positive")
-    training, evaluation = {}, []
-    train_text = set()
-    for source, records in records_by_source.items():
-        train, held = split_documents(
-            records, settings["document_cap"], settings["held_out_texts"], settings["seed"]
-        )
-        train_text.update(row["text"] for row in train)
-        training[source] = DocumentByteWindows(train, length)
-        evaluation.extend(held)
-    # Exact train/eval overlap across sources
-    if any(row["text"] in train_text for row in evaluation):
-        raise ValueError("exact text overlaps training and evaluation across sources")
-
-    held_windows = DocumentByteWindows(evaluation, length)
-    # Fresh iterator for the probe
-    if next(iter(held_windows), None) is None:
-        raise ValueError("held-out documents do not yield any full windows")
-
-    mixed = mix_windows(training, settings["weights"], settings["seed"])
-
-    def train_batches():
-        for group in batched(mixed, size):
-            # Full training batches only
-            if len(group) == size:
-                sources, windows = zip(*group)
-                yield sources, torch.stack(windows)
-
-    return train_batches(), DataLoader(held_windows, batch_size=size)
-
-
-def load_byte_batches(settings):
-    """Return mixed (sources, raw) training batches and ordered held-out raw batches.
-
-    Settings schema: configs/data.json.
-
-    Each pass over the held-out loader includes every full window, even when
-    the last batch is smaller than batch_size.
-    On each raw byte tensor, use raw[:, :-1] for inputs and raw[:, 1:] for targets.
-    """
-    records = {
-        name: stream_text_records({"source": name, **spec})
-        for name, spec in settings["sources"].items()
-    }
-    return batch_documents(records, settings)
+# Pack UTF-8 documents into fixed (seq_length + 1) uint8 byte chunks for next-byte prediction
+# 0xFF never appears in valid UTF-8, so is essentially a BOS token here
+def pack_bytes(batch: dict[str, list[str]], seq_length: int, sep: bytes = b"\xff") -> dict[str, list[torch.Tensor]]:
+    pass

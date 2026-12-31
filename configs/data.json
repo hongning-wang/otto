@@ -14,8 +14,6 @@
     }
   },
   "weights": {"fineweb_edu": 0.75, "dolma": 0.25},
-  "document_cap": 64,
-  "held_out_texts": 8,
   "seed": 42,
   "seq_length": 4096,
   "batch_size": 2
