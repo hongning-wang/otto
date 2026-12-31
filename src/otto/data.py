@@ -40,7 +40,7 @@ class DataConfig:
                 splits.add(spec["split"])
 
         split = splits.pop() if len(splits) == 1 else data.get("split", "train")
-        return cls(sources=sources, preprocess=preprocess, batch_size=data["batch_size"], seq_length=data.get("seq_length", 4096), split=split, num_workers=data.get("num_workers", 4), stopping_strategy=data.get("stopping_strategy", "all_exhausted"), seed=data.get("seed", 0), shuffle_buffer_size=data.get("shuffle_buffer_size"))
+        return cls(sources=sources, preprocess=preprocess, batch_size=data["batch_size"], split=split, num_workers=data.get("num_workers", 4), stopping_strategy=data.get("stopping_strategy", "all_exhausted"), seed=data.get("seed", 0), shuffle_buffer_size=data.get("shuffle_buffer_size"))
 
 
 # Stream in a predefined data ratio from HuggingFace. Pulled off the web
