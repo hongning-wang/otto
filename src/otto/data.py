@@ -19,12 +19,12 @@ class DataConfig:
     # preprocess func, e.g. tokenization dedup etc.
     preprocess: Callable[[dict[str, list[str]]], dict[str, list[Any]]]
     batch_size: int
-    seq_length: int = 4096 # pack into fixed lengths
     split: str = "train"
     num_workers: int = 4
     stopping_strategy: str = "all_exhausted"
     seed: int = 0
     shuffle_buffer_size: int | None = None # shuffle in RAM
+
 
     @classmethod
     def from_json(cls, path: str | Path, preprocess: Callable[[dict[str, list[str]]], dict[str, list[Any]]]) -> "DataConfig":
@@ -74,8 +74,10 @@ class StreamingLoader:
             ds_list.append(ds)
             ratios.append(ratio)
 
+        # no need for custom window logic, this is fine
         stream = interleave_datasets(ds_list, probabilities=ratios, seed=self.config.seed, stopping_strategy=self.config.stopping_strategy)
         processed = stream.map(self.config.preprocess, batched=True, remove_columns=["text"]).with_format("torch")
+        # no need for custom batch_size logic
         return StatefulDataLoader(processed, batch_size=self.config.batch_size, num_workers=self.config.num_workers, pin_memory=True, drop_last=True)
 
     # checkpointing
@@ -91,6 +93,5 @@ class StreamingLoader:
 
 
 # Pack UTF-8 documents into fixed (seq_length + 1) uint8 byte chunks for next-byte prediction
-# 0xFF never appears in valid UTF-8, so is essentially a BOS token here
 def pack_bytes(batch: dict[str, list[str]], seq_length: int, sep: bytes = b"\xff") -> dict[str, list[torch.Tensor]]:
     pass
