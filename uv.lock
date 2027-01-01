@@ -8,6 +8,9 @@ resolution-markers = [
     "sys_platform != 'emscripten' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 
+[options]
+prerelease-mode = "allow"
+
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
@@ -279,6 +282,24 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/58/34/b0a6291e6b753c9bffb7545f61a06d11f4a78850ec955562cca4d5db247d/fla_core-0.6.2.tar.gz", hash = "sha256:49ee987dc85e08a92b5f483e42989f180b3418f6400bf4f5f5e87718f1bbf89a", size = 989089, upload-time = "2026-12-18T08:18:10.675Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/7b/d9bdeb9decc3c4005bc917557e945729758aa50f21b8e2fe431688b3d9f0/fla_core-0.6.2-py3-none-any.whl", hash = "sha256:8b061ad4dd4aba3f9ddf91dbd75aed1fe4473a011d12d2251df52a19530e7e4a", size = 1382014, upload-time = "2026-12-18T08:18:09.39Z" },
+]
+
+[[package]]
+name = "flash-attn-4"
+version = "4.0.0b19"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "apache-tvm-ffi", marker = "sys_platform == 'linux'" },
+    { name = "einops", marker = "sys_platform == 'linux'" },
+    { name = "nvidia-cutlass-dsl", marker = "sys_platform == 'linux'" },
+    { name = "quack-kernels", marker = "sys_platform == 'linux'" },
+    { name = "torch", version = "2.9.1+cu128", source = { registry = "https://download.pytorch.org/whl/cu128" }, marker = "sys_platform == 'linux'" },
+    { name = "torch-c-dlpack-ext", marker = "sys_platform == 'linux'" },
+    { name = "typing-extensions", marker = "sys_platform == 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/93/63/6a00e1cd55765f5cf7d7a0100d1a5831824227ae3306275f3e6db420a76e/flash_attn_4-4.0.0b19.tar.gz", hash = "sha256:c904c9da0387c2ac0420cffdf61d6201d94cfeb354b6768fde794b04e9fc4e89", size = 353141, upload-time = "2026-06-24T09:15:14.881Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e4/0e/5298d57e3efd5b7a07755fa9009fc1f6efc0f2d422915113eb7288a6552b/flash_attn_4-4.0.0b19-py3-none-any.whl", hash = "sha256:bc3856e018fa32e2b833726566641e51d02d45f2d444849937276a46c01653a2", size = 377662, upload-time = "2026-06-24T09:15:13.249Z" },
 ]
 
 [[package]]
@@ -819,6 +840,7 @@ source = { editable = "." }
 dependencies = [
     { name = "datasets" },
     { name = "einops" },
+    { name = "flash-attn-4", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "flash-linear-attention" },
     { name = "mamba-ssm", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "torch", version = "2.9.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
@@ -831,6 +853,7 @@ dependencies = [
 requires-dist = [
     { name = "datasets", specifier = "==5.0.1" },
     { name = "einops", specifier = ">=0.8.2" },
+    { name = "flash-attn-4", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=4.0.0b19" },
     { name = "flash-linear-attention", specifier = ">=0.6.2" },
     { name = "mamba-ssm", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/state-spaces/mamba/releases/download/v2.3.2.post1/mamba_ssm-2.3.2.post1%2Bcu12torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl" },
     { name = "torch", marker = "sys_platform != 'linux'", specifier = ">=2.9.0,<2.10.0" },

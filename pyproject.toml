@@ -12,6 +12,7 @@ dependencies = [
     "flash-linear-attention>=0.6.2",
     "datasets==5.0.1",
     "zstandard==0.26.0",
+    "flash-attn-4>=4.0.0b19 ; platform_machine == 'x86_64' and sys_platform == 'linux'",
 ]
 
 [tool.uv.sources]

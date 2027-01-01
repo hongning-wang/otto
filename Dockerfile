@@ -1,4 +1,4 @@
-FROM nvidia/cuda:12.8.1-devel-ubuntu24.04
+FROM nvidia/cuda:13.0.3-devel-ubuntu24.04
 
 # copy from https://github.com/NVIDIA/nvflow/blob/85e0710585d694dd73b02ddb19e7412946ef5a83/dockerfiles/Dockerfile.nvflow
 ENV DEBIAN_FRONTEND=noninteractive \
