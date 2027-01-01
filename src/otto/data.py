@@ -1,5 +1,6 @@
 import json
 import math
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,9 +64,10 @@ class StreamingLoader:
         ratios = []
         ds_list = []
         # interleave_data
+        token = os.environ.get("HF_TOKEN")
         for source, ratio in self.config.sources.items():
             path, subset = source if isinstance(source, tuple) else (source, None)
-            ds = load_dataset(path, name=subset, split=self.config.split, streaming=True).select_columns(["text"])
+            ds = load_dataset(path, name=subset, split=self.config.split, streaming=True, token=token).select_columns(["text"])
             if self.config.shuffle_buffer_size is not None:
                 ds = ds.shuffle(seed=self.config.seed, buffer_size=self.config.shuffle_buffer_size)
             # partition across devices

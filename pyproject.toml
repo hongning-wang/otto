@@ -5,33 +5,27 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "torch>=2.9.0,<2.10.0",
-    "mamba-ssm; sys_platform == 'linux' and platform_machine == 'x86_64'",
-    "triton>=3.5.1; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "torch>=2.14.0,<2.15.0",
+    "triton>=3.7.1; sys_platform == 'linux' and platform_machine == 'x86_64'",
     "einops>=0.8.2",
     "flash-linear-attention>=0.6.2",
     "datasets==5.0.1",
     "zstandard==0.26.0",
-    "torchdata>=0.11.0",
-    "flash-attn-4>=4.0.0b19 ; platform_machine == 'x86_64' and sys_platform == 'linux'",
+    "flash-attn-4[cu13]>=4.0.0b46 ; platform_machine == 'x86_64' and sys_platform == 'linux'",
     "torchdata>=0.11.0",
     "wandb>=0.32.0",
 ]
 
 [tool.uv.sources]
 torch = [
-    { index = "pytorch-cu128", marker = "sys_platform == 'linux'" },
-]
-mamba-ssm = [
-    { url = "https://github.com/state-spaces/mamba/releases/download/v2.3.2.post1/mamba_ssm-2.3.2.post1%2Bcu12torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
+    { index = "pytorch-cu130", marker = "sys_platform == 'linux'" },
 ]
 
 [[tool.uv.index]]
-name = "pytorch-cu128"
-url = "https://download.pytorch.org/whl/cu128"
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [build-system]
 requires = ["uv_build>=0.9.24,<0.10.0"]
 build-backend = "uv_build"
-
