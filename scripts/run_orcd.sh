@@ -31,11 +31,16 @@ fi
 CACHE="$(mktemp -d /tmp/otto.XXXXXX)"
 trap 'rm -rf "$CACHE"' EXIT
 
+ENV_ARGS=(--env SCRATCH=/scratch)
+if [[ -f "${REPO_ROOT}/.env" ]]; then
+    ENV_ARGS+=(--env-file "${REPO_ROOT}/.env")
+fi
+
 apptainer exec --nv --cleanenv \
     --home "${CACHE}:/cache" \
     --bind "${REPO_ROOT}:/workspace" \
     --bind "${SCRATCH}:/scratch" \
     --pwd /workspace \
-    --env SCRATCH=/scratch \
+    "${ENV_ARGS[@]}" \
     "$SIF" \
     "$@"
