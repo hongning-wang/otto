@@ -1,0 +1,11 @@
+{
+  "sources": {
+    "climbmix": {
+      "path": "karpathy/climbmix-400b-shuffle",
+      "split": "train"
+    }
+  },
+  "weights": {"climbmix": 1.0},
+  "seed": 42,
+  "batch_size": 64
+}
